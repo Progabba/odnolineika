@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Генератор однолинейной схемы</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f5f9;
+      margin: 0;
+      padding: 15px;
+      color: #222;
+    }
+
+    .box {
+      max-width: 900px;
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+    }
+
+    h1 {
+      margin-top: 0;
+      text-align: center;
+      font-size: 26px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #666;
+      margin-bottom: 20px;
+      font-size: 14px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 700px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 6px;
+      margin-top: 12px;
+    }
+
+    input, select, button {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #cfd6e0;
+      font-size: 16px;
+    }
+
+    button {
+      border: none;
+      background: #2563eb;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    .btn-secondary {
+      background: #0f766e;
+    }
+
+    .btn-secondary:hover {
+      background: #0d5f59;
+    }
+
+    .btn-danger {
+      background: #dc2626;
+    }
+
+    .btn-danger:hover {
+      background: #b91c1c;
+    }
+
+    .line-card {
+      border: 1px solid #dbe3ee;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 14px;
+      background: #fafcff;
+    }
+
+    .line-header {
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    @media (max-width: 700px) {
+      .actions {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .hint {
+      margin-top: 16px;
+      font-size: 13px;
+      color: #666;
+      line-height: 1.5;
+    }
+
+    .preview-box {
+      margin-top: 24px;
+      border: 1px solid #dbe3ee;
+      border-radius: 12px;
+      padding: 15px;
+      background: #fff;
+      overflow-x: auto;
+    }
+
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: white;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Генератор однолинейной схемы</h1>
+    <div class="subtitle">
+      Введите вводной автомат и отходящие линии, затем скачайте PDF
+    </div>
+
+    <label for="boardName">Название щита</label>
+    <input id="boardName" type="text" placeholder="Например: ЩК-1" value="ЩК-1">
+
+    <div class="grid">
+      <div>
+        <label for="inputBreaker">Вводной автомат</label>
+        <input id="inputBreaker" type="text" placeholder="Например: QF1 C63 3P" value="QF1 C63 3P">
+      </div>
+      <div>
+        <label for="inputCable">Вводной кабель</label>
+        <input id="inputCable" type="text" placeholder="Например: ВВГнг-LS 5х16" value="ВВГнг-LS 5х16">
+      </div>
+    </div>
+
+    <div id="linesContainer"></div>
+
+    <div class="actions">
+      <button type="button" class="btn-secondary" onclick="addLine()">+ Добавить отходящую линию</button>
+      <button type="button" onclick="generatePdf()">Скачать PDF</button>
+    </div>
+
+    <div class="preview-box">
+      <div style="font-weight: bold; margin-bottom: 10px;">Предпросмотр</div>
+      <svg id="previewSvg" viewBox="0 0 1000 1200"></svg>
+    </div>
+
+    <div class="hint">
+      Первая версия строит упрощённую однолинейную схему: ввод, шина и отходящие линии.
+      Потом можно добавить УЗО, дифавтоматы, мощности, кабели, обозначения нагрузок и более красивое оформление.
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <script>
+    let lineCounter = 0;
+
+    function createLineCard(data) {
+      lineCounter += 1;
+      const id = lineCounter;
+
+      const card = document.createElement("div");
+      card.className = "line-card";
+      card.setAttribute("data-line-id", id);
+
+      card.innerHTML = `
+        <div class="line-header">Отходящая линия ${id}</div>
+        <div class="grid">
+          <div>
+            <label>Название линии</label>
+            <input type="text" class="line-name" placeholder="Например: Розетки кухни" value="${data?.name || ""}">
+          </div>
+          <div>
+            <label>Автомат</label>
+            <input type="text" class="line-breaker" placeholder="Например: QF2 C16 1P" value="${data?.breaker || ""}">
+          </div>
+          <div>
+            <label>Кабель</label>
+            <input type="text" class="line-cable" placeholder="Например: ВВГнг-LS 3х2.5" value="${data?.cable || ""}">
+          </div>
+          <div>
+            <label>Нагрузка / примечание</label>
+            <input type="text" class="line-load" placeholder="Например: 3.5 кВт" value="${data?.load || ""}">
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <button type="button" class="btn-danger" onclick="removeLine(${id})">Удалить линию</button>
+        </div>
+      `;
+
+      document.getElementById("linesContainer").appendChild(card);
+      updatePreview();
+    }
+
+    function addLine() {
+      createLineCard({
+        name: "",
+        breaker: "",
+        cable: "",
+        load: ""
+      });
+    }
+
+    function removeLine(id) {
+      const card = document.querySelector('[data-line-id="' + id + '"]');
+      if (card) {
+        card.remove();
+        updatePreview();
+      }
+    }
+
+    function getLines() {
+      const cards = document.querySelectorAll(".line-card");
+      const lines = [];
+
+      cards.forEach(card => {
+        lines.push({
+          name: card.querySelector(".line-name").value.trim(),
+          breaker: card.querySelector(".line-breaker").value.trim(),
+          cable: card.querySelector(".line-cable").value.trim(),
+          load: card.querySelector(".line-load").value.trim()
+        });
+      });
+
+      return lines;
+    }
+
+    function escapeXml(value) {
+      return String(value || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    }
+
+    function buildSvgString() {
+      const boardName = document.getElementById("boardName").value.trim() || "Щит";
+      const inputBreaker = document.getElementById("inputBreaker").value.trim() || "QF1";
+      const inputCable = document.getElementById("inputCable").value.trim() || "";
+      const lines = getLines();
+
+      const width = 1000;
+      const topY = 90;
+      const inputBoxY = 140;
+      const busY = 280;
+      const startX = 120;
+      const endX = 880;
+
+      const outgoingDeviceY = 360;
+      const verticalEndY = 445;
+      const outgoingTextY1 = 478;
+      const outgoingTextY2 = 501;
+
+      let height = 650;
+      if (lines.length > 8) {
+        height = 720;
+      }
+
+      let svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+          <rect x="0" y="0" width="${width}" height="${height}" fill="white"/>
+          <text x="500" y="45" text-anchor="middle" font-size="28" font-family="Arial" font-weight="bold">${escapeXml(boardName)}</text>
+
+          <line x1="500" y1="${topY}" x2="500" y2="${inputBoxY}" stroke="black" stroke-width="3"/>
+          <text x="520" y="${topY + 10}" font-size="18" font-family="Arial">Ввод</text>
+
+          <rect x="420" y="${inputBoxY}" width="160" height="55" fill="white" stroke="black" stroke-width="2"/>
+          <text x="500" y="${inputBoxY + 22}" text-anchor="middle" font-size="18" font-family="Arial">${escapeXml(inputBreaker)}</text>
+          <text x="500" y="${inputBoxY + 43}" text-anchor="middle" font-size="15" font-family="Arial">${escapeXml(inputCable)}</text>
+
+          <line x1="500" y1="${inputBoxY + 55}" x2="500" y2="${busY}" stroke="black" stroke-width="3"/>
+          <line x1="${startX}" y1="${busY}" x2="${endX}" y2="${busY}" stroke="black" stroke-width="4"/>
+          <text x="895" y="${busY + 6}" font-size="18" font-family="Arial">Шина</text>
+      `;
+
+      if (lines.length === 0) {
+        svg += `
+          <text x="500" y="${busY + 80}" text-anchor="middle" font-size="18" font-family="Arial" fill="#666">
+            Добавьте отходящие линии
+          </text>
+        `;
+      } else {
+        const step = lines.length === 1 ? 0 : (endX - startX) / (lines.length - 1);
+
+        lines.forEach((line, index) => {
+          const x = lines.length === 1 ? 500 : (startX + index * step);
+
+          svg += `
+            <line x1="${x}" y1="${busY}" x2="${x}" y2="${outgoingDeviceY}" stroke="black" stroke-width="2"/>
+            <rect x="${x - 70}" y="${outgoingDeviceY}" width="140" height="45" fill="white" stroke="black" stroke-width="2"/>
+            <text x="${x}" y="${outgoingDeviceY + 18}" text-anchor="middle" font-size="16" font-family="Arial">${escapeXml(line.breaker || "QF")}</text>
+            <text x="${x}" y="${outgoingDeviceY + 36}" text-anchor="middle" font-size="14" font-family="Arial">${escapeXml(line.cable || "")}</text>
+
+            <line x1="${x}" y1="${outgoingDeviceY + 45}" x2="${x}" y2="${verticalEndY}" stroke="black" stroke-width="2"/>
+            <text x="${x}" y="${outgoingTextY1}" text-anchor="middle" font-size="15" font-family="Arial">${escapeXml(line.name || "Линия")}</text>
+            <text x="${x}" y="${outgoingTextY2}" text-anchor="middle" font-size="14" font-family="Arial">${escapeXml(line.load || "")}</text>
+          `;
+        });
+      }
+
+      svg += `</svg>`;
+      return svg;
+    }
+
+    function updatePreview() {
+      const svg = buildSvgString();
+      document.getElementById("previewSvg").outerHTML = svg.replace("<svg ", '<svg id="previewSvg" ');
+      bindInputs();
+    }
+
+    function bindInputs() {
+      const inputs = document.querySelectorAll("input");
+      inputs.forEach(input => {
+        input.oninput = updatePreview;
+      });
+    }
+
+    async function generatePdf() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({
+        orientation: "portrait",
+        unit: "pt",
+        format: "a4"
+      });
+
+      const svgMarkup = buildSvgString();
+      const temp = document.createElement("div");
+      temp.innerHTML = svgMarkup;
+      const svgEl = temp.firstElementChild;
+
+      const serializer = new XMLSerializer();
+      const svgString = serializer.serializeToString(svgEl);
+      const svgBase64 = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgString)));
+
+      const img = new Image();
+      img.onload = function () {
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const pageHeight = doc.internal.pageSize.getHeight();
+
+        const margin = 20;
+        const availableWidth = pageWidth - margin * 2;
+        const availableHeight = pageHeight - margin * 2;
+
+        const imgRatio = img.width / img.height;
+        let drawWidth = availableWidth;
+        let drawHeight = drawWidth / imgRatio;
+
+        if (drawHeight > availableHeight) {
+          drawHeight = availableHeight;
+          drawWidth = drawHeight * imgRatio;
+        }
+
+        const x = (pageWidth - drawWidth) / 2;
+        const y = (pageHeight - drawHeight) / 2;
+
+        doc.addImage(img, "PNG", x, y, drawWidth, drawHeight);
+        const fileName = (document.getElementById("boardName").value.trim() || "single-line-diagram") + ".pdf";
+        doc.save(fileName);
+      };
+
+      img.onerror = function () {
+        alert("Не удалось сформировать PDF.");
+      };
+
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+
+      const svgImg = new Image();
+      svgImg.onload = function () {
+        canvas.width = svgImg.width;
+        canvas.height = svgImg.height;
+        ctx.fillStyle = "white";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(svgImg, 0, 0);
+
+        img.src = canvas.toDataURL("image/png");
+      };
+      svgImg.src = svgBase64;
+    }
+
+    createLineCard({
+      name: "Освещение",
+      breaker: "QF2 C10 1P",
+      cable: "ВВГнг-LS 3х1.5",
+      load: "1.2 кВт"
+    });
+
+    createLineCard({
+      name: "Розетки",
+      breaker: "QF3 C16 1P",
+      cable: "ВВГнг-LS 3х2.5",
+      load: "3.5 кВт"
+    });
+
+    createLineCard({
+      name: "Кондиционер",
+      breaker: "QF4 C16 1P",
+      cable: "ВВГнг-LS 3х2.5",
+      load: "2.0 кВт"
+    });
+
+    bindInputs();
+    updatePreview();
+  </script>
+</body>
+</html>
